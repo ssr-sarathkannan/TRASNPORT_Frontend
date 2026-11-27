@@ -1,0 +1,20 @@
+appId: com.psgtransport.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- assertVisible: "Welcome back"
+- tapOn: "Email, required"
+- inputText: ${EMAIL}
+- tapOn: "Password, required"
+- inputText: ${PASSWORD}
+- tapOn: "Sign in"
+- assertVisible: "Quick access"
+- tapOn: "Open your profile"
+- assertVisible: "My profile"
+- tapOn: "Sign out"
+- assertVisible: "Sign out?"
+- tapOn:
+    text: "Sign out"
+    below: "You can sign in again at any time."
+- assertVisible: "Sign in"
