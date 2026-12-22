@@ -167,7 +167,14 @@ export default function LoginScreen() {
             autoCapitalize="none"
             required
           />
-          <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry required />
+          <Field
+            label="Password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            showPasswordToggle
+            required
+          />
           <ActionButton title={submitting ? 'Signing in...' : 'Sign in'} onPress={() => void submit()} disabled={submitting} />
           <SmallText>Forgot your password or need an account? Contact the transport office.</SmallText>
         </Card>

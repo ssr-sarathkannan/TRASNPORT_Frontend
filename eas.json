@@ -9,7 +9,9 @@
       "channel": "development",
       "environment": "development",
       "env": {
-        "EXPO_PUBLIC_APP_ENV": "development"
+        "EXPO_PUBLIC_APP_ENV": "development",
+        "EXPO_PUBLIC_API_TARGET": "render",
+        "EXPO_PUBLIC_API_URL_RENDER": "https://psg-transport-app-backend.onrender.com/api"
       }
     },
     "preview": {
@@ -17,7 +19,9 @@
       "channel": "preview",
       "environment": "preview",
       "env": {
-        "EXPO_PUBLIC_APP_ENV": "preview"
+        "EXPO_PUBLIC_APP_ENV": "preview",
+        "EXPO_PUBLIC_API_TARGET": "render",
+        "EXPO_PUBLIC_API_URL_RENDER": "https://psg-transport-app-backend.onrender.com/api"
       },
       "android": {
         "buildType": "apk"
@@ -28,7 +32,9 @@
       "channel": "production",
       "environment": "production",
       "env": {
-        "EXPO_PUBLIC_APP_ENV": "production"
+        "EXPO_PUBLIC_APP_ENV": "production",
+        "EXPO_PUBLIC_API_TARGET": "render",
+        "EXPO_PUBLIC_API_URL_RENDER": "https://psg-transport-app-backend.onrender.com/api"
       }
     }
   },

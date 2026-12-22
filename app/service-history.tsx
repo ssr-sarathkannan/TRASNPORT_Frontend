@@ -20,6 +20,7 @@ type ServiceRecord = {
   nextServiceDate?: string;
   nextServiceOdometer?: number;
   notes?: string;
+  approvalStatus?: 'pending' | 'approved' | 'rejected';
 };
 
 type RecordForm = {
@@ -82,6 +83,7 @@ export default function ServiceHistoryScreen() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const manager = isManager(user?.role);
+  const canReview = user?.role === 'admin' || user?.canApproveTransport === true;
 
   useEffect(() => {
     const timer = setTimeout(() => setSearchQuery(search.trim()), 300);
@@ -114,8 +116,8 @@ export default function ServiceHistoryScreen() {
           to: filters.to || undefined,
         },
       }),
-      api.get<PageResult<Vehicle>>('/vehicles', { params: { page: 1, limit: 100, sortBy: 'regNo', order: 'asc' } }),
-      api.get('/service-history/stats'),
+      manager ? api.get<PageResult<Vehicle>>('/vehicles', { params: { page: 1, limit: 100, sortBy: 'regNo', order: 'asc' } }) : Promise.resolve({ data: { data: [] } }),
+      manager || canReview ? api.get('/service-history/stats') : Promise.resolve({ data: { data: { total: 0 } } }),
     ]);
     if (historyResult.status === 'fulfilled') {
       const result = historyResult.value.data;
@@ -141,7 +143,7 @@ export default function ServiceHistoryScreen() {
       setStatsError(getErrorMessage(statsResult.reason));
     }
     setLoading(false);
-  }, [filters, searchQuery]);
+  }, [canReview, filters, manager, searchQuery]);
 
   useEffect(() => {
     // The request only updates React state after its API promise settles.
@@ -249,7 +251,17 @@ export default function ServiceHistoryScreen() {
     ]);
   };
 
-  if (!manager) return <Screen><Notice>This page is for transport officers and administrators.</Notice></Screen>;
+  const reviewRecord = async (record: ServiceRecord, decision: 'approved' | 'rejected') => {
+    try {
+      await api.patch(`/service-history/${record._id}/review`, { decision });
+      setNotice(`Service record ${decision}.`);
+      await load();
+    } catch (reviewError: unknown) {
+      setError(getErrorMessage(reviewError));
+    }
+  };
+
+  if (!manager && !canReview) return <Screen><Notice>This page is for Transport Administration and fleet managers.</Notice></Screen>;
 
   return (
     <Screen refreshing={loading} onRefresh={() => void load()}>
@@ -300,7 +312,8 @@ export default function ServiceHistoryScreen() {
           />
         ) : null}
       </Card>
-      {!formOpen ? <ActionButton title="Add service record" onPress={() => { setForm(emptyRecord()); setEditingId(null); setFormOpen(true); }} /> : (
+      {manager && !formOpen ? <ActionButton title="Add service record" onPress={() => { setForm(emptyRecord()); setEditingId(null); setFormOpen(true); }} /> : null}
+      {manager && formOpen ? (
         <Card>
           <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '800' }}>{editingId ? 'Edit service record' : 'New service record'}</Text>
           <Text style={{ color: COLORS.muted, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 }}>VEHICLE & SERVICE</Text>
@@ -326,7 +339,7 @@ export default function ServiceHistoryScreen() {
           <ActionButton title={saving ? 'Saving...' : editingId ? 'Save changes' : 'Save record'} onPress={() => void save()} disabled={saving} />
           <ActionButton title="Cancel" secondary onPress={cancel} disabled={saving} />
         </Card>
-      )}
+      ) : null}
       {loading && !records.length ? <Loading label="Loading service history..." /> : null}
       {records.map((record) => {
         const vehicle = typeof record.vehicle === 'object' ? record.vehicle : null;
@@ -336,8 +349,13 @@ export default function ServiceHistoryScreen() {
             <SmallText>{record.status} · {new Date(record.serviceDate).toLocaleDateString()} · {record.odometer} km</SmallText>
             <SmallText>{record.workDescription}</SmallText>
             <SmallText>Cost: ₹{Number(record.cost).toLocaleString('en-IN')}{record.provider ? ` · ${record.provider}` : ''}</SmallText>
+            {record.approvalStatus === 'pending' ? <SmallText>Awaiting Transport Administration approval</SmallText> : null}
             {record.nextServiceDate ? <SmallText>Next service: {new Date(record.nextServiceDate).toLocaleDateString()}</SmallText> : null}
-            <ActionButton title="Edit record" secondary onPress={() => startEdit(record)} />
+            {canReview && record.approvalStatus === 'pending' ? <>
+              <ActionButton title="Approve service record" onPress={() => void reviewRecord(record, 'approved')} />
+              <ActionButton title="Reject service record" danger onPress={() => void reviewRecord(record, 'rejected')} />
+            </> : null}
+            {manager ? <ActionButton title="Edit record" secondary onPress={() => startEdit(record)} /> : null}
             {user?.role === 'admin' ? <ActionButton title="Delete record" danger onPress={() => remove(record)} /> : null}
           </Card>
         );

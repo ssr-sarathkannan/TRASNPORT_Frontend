@@ -7,6 +7,10 @@ export type User = {
   phone?: string;
   idNumber?: string;
   role: Role;
+  canApproveTransport?: boolean;
+  driverApprovalStatus?: 'pending' | 'approved' | 'rejected';
+  driverApprovalIsNew?: boolean;
+  pendingDriverChanges?: Record<string, unknown>;
   mustChangePassword?: boolean;
   isActive?: boolean;
   driverProfile?: {
@@ -85,12 +89,69 @@ export type PageResult<T> = {
   pagination?: { page: number; pages: number; total: number; limit: number };
 };
 
+export type MyAttendance = {
+  date: string;
+  timeZone: string;
+  shiftStart: string;
+  shiftEnd: string;
+  graceMinutes: number;
+  status: 'absent' | 'clocked_in' | 'clocked_out';
+  attendance: {
+    _id: string;
+    date: string;
+    clockInAt: string;
+    clockOutAt?: string;
+    isLate?: boolean;
+    lateMinutes?: number;
+    overtimeMinutes?: number;
+  } | null;
+};
+
+export type TodayAttendance = {
+  date: string;
+  timeZone: string;
+  shiftStart: string;
+  shiftEnd: string;
+  graceMinutes: number;
+  present: number;
+  late: number;
+  absent: number;
+  onLeave: number;
+  offDay: number;
+  notDue: number;
+  drivers: {
+    driver: Pick<User, '_id' | 'name'> & { phone?: string; idNumber?: string };
+    status: 'present' | 'absent' | 'on_leave' | 'off_day' | 'not_due';
+    clockInAt: string | null;
+    clockOutAt: string | null;
+    isLate: boolean;
+    lateMinutes: number;
+    overtimeMinutes: number;
+    leaveReason?: string | null;
+  }[];
+};
+
+export type AttendanceHistoryItem = TodayAttendance['drivers'][number] & { date: string };
+
+export type LeaveRequest = {
+  _id: string;
+  driver: User | string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewedBy?: User | string;
+  reviewedAt?: string;
+  reviewNote?: string;
+  createdAt?: string;
+};
+
 export type AppNotification = {
   _id: string;
   title: string;
   body: string;
-  category: 'vehicle_request' | 'assignment' | 'trip_sheet' | 'advance' | 'system' | 'compliance';
-  data?: { route?: string; assignmentId?: string; advanceId?: string };
+  category: 'vehicle_request' | 'assignment' | 'trip_sheet' | 'advance' | 'system' | 'compliance' | 'attendance';
+  data?: { route?: string; assignmentId?: string; advanceId?: string; leaveRequestId?: string; date?: string; driverId?: string };
   readAt?: string | null;
   createdAt?: string;
 };

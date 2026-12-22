@@ -5,13 +5,13 @@ Expo / React Native client for the PSG Transport Management API. The existing Vi
 ## Run locally
 
 1. Copy `.env.example` to `.env` for local development.
-2. Set `EXPO_PUBLIC_API_URL` to the backend API URL. Android emulators can use `http://10.0.2.2:5000/api`; iOS simulators can use `http://localhost:5000/api`. Physical-device builds should use HTTPS. iOS permits local HTTP only for `localhost`; do not add a release-wide ATS exception for a LAN endpoint.
+2. Set `EXPO_PUBLIC_API_TARGET` to `local` or `render`. Keep both URLs in `.env`: `EXPO_PUBLIC_API_URL_LOCAL` for your local backend and `EXPO_PUBLIC_API_URL_RENDER` for the deployed backend. Android emulators can use `http://10.0.2.2:5000/api` via `EXPO_PUBLIC_API_URL_LOCAL_ANDROID`; iOS simulators and web can use `http://localhost:5000/api`. Physical-device builds should use HTTPS or a reachable LAN URL. Restart Expo after changing the target.
 3. Start the backend and ensure the phone/emulator can reach it.
 4. Run `npm install`, then `npm start` for Expo Go, or build/install the custom development client before using `npm run start:dev-client`.
 
 ## EAS environments and native builds
 
-The EAS profiles `development`, `preview` (staging), and `production` select EAS environments with the same names. Set `EXPO_PUBLIC_API_URL` separately in each Expo dashboard environment: local/development API for `development`, staging API for `preview`, and production API for `production`. The profiles set `EXPO_PUBLIC_APP_ENV`; preview and production require HTTPS. The API URL is public app configuration, not a secret; never put credentials or private keys in an `EXPO_PUBLIC_*` variable. The native SQLite outbox uses SQLCipher; rebuild native binaries after changing this plugin configuration.
+The EAS profiles `development`, `preview` (staging), and `production` select EAS environments with the same names. Each profile selects the Render target using `EXPO_PUBLIC_API_TARGET=render`; set `EXPO_PUBLIC_API_URL_RENDER` separately in each Expo dashboard environment as needed. The profiles set `EXPO_PUBLIC_APP_ENV`; preview and production require HTTPS. The API URLs are public app configuration, not secrets; never put credentials or private keys in an `EXPO_PUBLIC_*` variable. The native SQLite outbox uses SQLCipher; rebuild native binaries after changing this plugin configuration.
 
 Production builds reject non-HTTPS API URLs. The app uses Expo Updates with the fingerprint runtime policy and separate `development`, `preview`, and `production` channels. Build a new native binary whenever a native dependency or config changes; publish only to the matching channel, and validate preview updates before production.
 

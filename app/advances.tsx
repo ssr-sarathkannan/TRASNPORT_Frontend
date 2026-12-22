@@ -32,7 +32,7 @@ export default function AdvancesScreen() {
   const { enqueue, complete, syncNow, syncVersion } = useOfflineQueue();
   const { assignmentId: assignmentIdParam } = useLocalSearchParams<{ assignmentId?: string | string[] }>();
   const requestedAssignmentId = Array.isArray(assignmentIdParam) ? assignmentIdParam[0] : assignmentIdParam;
-  const canReview = isManager(user?.role);
+  const canReview = isManager(user?.role) || user?.canApproveTransport === true;
   const driver = user?.role === 'driver';
   const [requests, setRequests] = useState<AdvanceRequest[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);

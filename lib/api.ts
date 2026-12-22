@@ -6,15 +6,25 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type { User } from './types';
 
-const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-if (!configuredApiUrl && process.env.NODE_ENV === 'production') {
-  throw new Error('EXPO_PUBLIC_API_URL must be configured for production builds.');
-}
-
-const localApiUrl = Platform.OS === 'android'
+const renderApiUrl = process.env.EXPO_PUBLIC_API_URL_RENDER?.trim() || process.env.EXPO_PUBLIC_API_URL?.trim();
+const defaultLocalApiUrl = Platform.OS === 'android'
   ? 'http://10.0.2.2:5000/api'
   : 'http://localhost:5000/api';
-const configuredBaseUrl = (configuredApiUrl || localApiUrl).replace(/\/+$/, '');
+const localApiUrl = (
+  Platform.OS === 'android'
+    ? process.env.EXPO_PUBLIC_API_URL_LOCAL_ANDROID?.trim() || process.env.EXPO_PUBLIC_API_URL_LOCAL?.trim()
+    : process.env.EXPO_PUBLIC_API_URL_LOCAL?.trim()
+) || defaultLocalApiUrl;
+const selectedApiTarget = process.env.EXPO_PUBLIC_API_TARGET?.trim().toLowerCase();
+const apiTarget = selectedApiTarget || (renderApiUrl ? 'render' : 'local');
+if (apiTarget !== 'local' && apiTarget !== 'render') {
+  throw new Error('EXPO_PUBLIC_API_TARGET must be either "local" or "render".');
+}
+const configuredApiUrl = apiTarget === 'local' ? localApiUrl : renderApiUrl;
+if (!configuredApiUrl) {
+  throw new Error('Set EXPO_PUBLIC_API_URL_RENDER when EXPO_PUBLIC_API_TARGET is "render".');
+}
+const configuredBaseUrl = configuredApiUrl.replace(/\/+$/, '');
 const appEnvironment = process.env.EXPO_PUBLIC_APP_ENV?.trim().toLowerCase();
 const isDeployedBuild = appEnvironment
   ? appEnvironment !== 'development'
@@ -23,16 +33,16 @@ let parsedApiUrl: URL;
 try {
   parsedApiUrl = new URL(configuredBaseUrl);
 } catch {
-  throw new Error('EXPO_PUBLIC_API_URL must be an absolute HTTP(S) URL.');
+  throw new Error('The selected API URL must be an absolute HTTP(S) URL.');
 }
 if (!['http:', 'https:'].includes(parsedApiUrl.protocol)) {
-  throw new Error('EXPO_PUBLIC_API_URL must use HTTP or HTTPS.');
+  throw new Error('The selected API URL must use HTTP or HTTPS.');
 }
 if (parsedApiUrl.pathname.replace(/\/+$/, '') !== '/api' || parsedApiUrl.search || parsedApiUrl.hash) {
-  throw new Error('EXPO_PUBLIC_API_URL must point to the API root ending in /api, without extra path text, query parameters, or a fragment.');
+  throw new Error('The selected API URL must point to the API root ending in /api, without extra path text, query parameters, or a fragment.');
 }
 if (isDeployedBuild && parsedApiUrl.protocol !== 'https:') {
-  throw new Error('EXPO_PUBLIC_API_URL must use HTTPS in production builds.');
+  throw new Error('Deployed builds require the selected API URL to use HTTPS.');
 }
 
 export const API_URL = configuredBaseUrl;

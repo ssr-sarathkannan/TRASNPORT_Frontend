@@ -30,6 +30,8 @@ const isValidDateTime = (value: string) => {
 
 export default function AssignmentsScreen() {
   const { user } = useAuth();
+  const canManage = isManager(user?.role);
+  const canReview = user?.role === 'admin' || user?.canApproveTransport === true;
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [availability, setAvailability] = useState<Availability>({ vehicles: [], drivers: [] });
   const [createOpen, setCreateOpen] = useState(false);
@@ -212,7 +214,7 @@ export default function AssignmentsScreen() {
       setNotes('');
       setStartDate('');
       setEndDate('');
-      setNotice('Assignment created.');
+      setNotice('Assignment submitted for Transport Administration approval.');
       await load();
     } catch (saveError) {
       setError(getErrorMessage(saveError));
@@ -263,7 +265,7 @@ export default function AssignmentsScreen() {
     ]);
   };
 
-  if (!isManager(user?.role)) return <Screen><Notice>This page is for transport officers and administrators.</Notice></Screen>;
+  if (!canManage && !canReview) return <Screen><Notice>This page is for Transport Administration and fleet managers.</Notice></Screen>;
 
   return (
     <Screen refreshing={loading} onRefresh={() => void load()}>
@@ -282,7 +284,7 @@ export default function AssignmentsScreen() {
           setFilters({ status: '', type: '', from: '', to: '', page: 1 });
         }} /> : null}
       </Card>
-      {!createOpen ? (
+      {canManage && !createOpen ? (
         <ActionButton
           title="Create assignment"
           onPress={() => {
@@ -292,7 +294,7 @@ export default function AssignmentsScreen() {
             void loadAvailability(undefined, startDate, endDate);
           }}
         />
-      ) : (
+      ) : canManage && createOpen ? (
         <Card>
           <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '800' }}>Schedule a fleet assignment</Text>
           <SmallText>Choose a driver and vehicle that are available for this assignment.</SmallText>
@@ -314,7 +316,7 @@ export default function AssignmentsScreen() {
           <ActionButton title={saving ? 'Creating...' : 'Create assignment'} onPress={() => void createAssignment()} disabled={saving || loadingOptions} />
           <ActionButton title="Cancel" secondary onPress={() => setCreateOpen(false)} disabled={saving} />
         </Card>
-      )}
+      ) : null}
 
       {assigningRequest ? (
         <Card>
@@ -347,7 +349,7 @@ export default function AssignmentsScreen() {
               onPress={() => router.push({ pathname: '/trip-sheets/[assignmentId]', params: { assignmentId: assignment._id } })}
             />
           ) : null}
-          {assignment.status === 'pending' ? (
+          {assignment.status === 'pending' && assignment.type === 'request' && canReview ? (
             <>
               <ActionButton
                 title="Check availability and assign"
@@ -362,7 +364,13 @@ export default function AssignmentsScreen() {
               <ActionButton title="Reject request" danger onPress={() => updateStatus(assignment, 'rejected')} />
             </>
           ) : null}
-          {assignment.status === 'assigned' ? (
+          {assignment.status === 'pending' && assignment.type === 'availability' && canReview ? (
+            <>
+              <ActionButton title="Approve assignment" onPress={() => void api.patch(`/vehicle-assignments/${assignment._id}/approve`).then(() => { setNotice('Assignment approved.'); return load(); }).catch((reviewError: unknown) => setError(getErrorMessage(reviewError)))} />
+              <ActionButton title="Reject assignment" danger onPress={() => updateStatus(assignment, 'rejected')} />
+            </>
+          ) : null}
+          {assignment.status === 'assigned' && canManage ? (
             <>
               <ActionButton title="Mark completed" onPress={() => updateStatus(assignment, 'completed')} />
               <ActionButton title="Cancel assignment" danger onPress={() => updateStatus(assignment, 'cancelled')} />

@@ -71,6 +71,7 @@ export function Field({
   onChangeText,
   placeholder,
   secureTextEntry,
+  showPasswordToggle,
   keyboardType,
   multiline,
   autoCapitalize,
@@ -86,6 +87,7 @@ export function Field({
   onChangeText: (text: string) => void;
   placeholder?: string;
   secureTextEntry?: boolean;
+  showPasswordToggle?: boolean;
   keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad' | 'decimal-pad';
   multiline?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
@@ -97,32 +99,50 @@ export function Field({
   onSubmitEditing?: () => void;
 }) {
   const [focused, setFocused] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const canTogglePasswordVisibility = Boolean(secureTextEntry && showPasswordToggle);
   return (
     <View style={styles.field}>
       <Label required={required}>{label}</Label>
-      <TextInput
-        accessibilityLabel={`${label}${required ? ', required' : ''}`}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder || `Enter ${label.toLowerCase()}`}
-        placeholderTextColor="#87939c"
-        secureTextEntry={secureTextEntry}
-        keyboardType={keyboardType || 'default'}
-        multiline={multiline}
-        autoCapitalize={autoCapitalize || 'sentences'}
-        maxLength={maxLength}
-        returnKeyType={returnKeyType}
-        onSubmitEditing={onSubmitEditing}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        selectionColor={COLORS.blue}
-        style={[
-          styles.input,
-          multiline && styles.multiline,
-          focused && styles.inputFocused,
-          error && styles.inputError,
-        ]}
-      />
+      <View>
+        <TextInput
+          accessibilityLabel={`${label}${required ? ', required' : ''}`}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder || `Enter ${label.toLowerCase()}`}
+          placeholderTextColor="#87939c"
+          secureTextEntry={secureTextEntry && !(canTogglePasswordVisibility && passwordVisible)}
+          keyboardType={keyboardType || 'default'}
+          multiline={multiline}
+          autoCapitalize={autoCapitalize || 'sentences'}
+          maxLength={maxLength}
+          returnKeyType={returnKeyType}
+          onSubmitEditing={onSubmitEditing}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          selectionColor={COLORS.blue}
+          style={[
+            styles.input,
+            canTogglePasswordVisibility && styles.inputWithPasswordToggle,
+            multiline && styles.multiline,
+            focused && styles.inputFocused,
+            error && styles.inputError,
+          ]}
+        />
+        {canTogglePasswordVisibility ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
+            onPress={() => setPasswordVisible((visible) => !visible)}
+            style={({ pressed }) => [
+              styles.passwordToggle,
+              pressed && styles.controlPressed,
+            ]}
+          >
+            <Text style={styles.passwordToggleText}>{passwordVisible ? 'Hide' : 'Show'}</Text>
+          </Pressable>
+        ) : null}
+      </View>
       {error ? <Text accessibilityRole="alert" style={styles.fieldError}>{error}</Text> : null}
       {!error && hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
     </View>
@@ -616,6 +636,9 @@ const styles = StyleSheet.create({
   required: { color: COLORS.red, fontWeight: '900' },
   field: { gap: 3 },
   input: { minHeight: 50, borderWidth: 1, borderColor: COLORS.line, backgroundColor: '#fbfcfe', borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11, color: COLORS.ink, fontSize: 15 },
+  inputWithPasswordToggle: { paddingRight: 70 },
+  passwordToggle: { position: 'absolute', top: 0, right: 2, bottom: 0, minWidth: 60, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  passwordToggleText: { color: COLORS.blue, fontSize: 13, fontWeight: '700' },
   inputFocused: { borderColor: COLORS.blue, borderWidth: 1.5, shadowColor: COLORS.blue, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.12, shadowRadius: 4, elevation: 1 },
   inputError: { borderColor: COLORS.red },
   multiline: { minHeight: 92, textAlignVertical: 'top' },

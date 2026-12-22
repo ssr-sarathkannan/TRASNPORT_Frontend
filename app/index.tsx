@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useAuth } from '../auth/AuthProvider';
 import { BarChart, ChartCard, DonutChart, StackedBars, type ChartValue } from '../components/charts';
+import DriverAttendanceCard from '../components/DriverAttendanceCard';
 import { ActionButton, Card, Heading, Loading, Notice, Screen, SmallText } from '../components/ui';
 import api, { getErrorMessage } from '../lib/api';
 import { COLORS, DOCUMENT_TYPES, FUEL_TYPES, ROLE_OPTIONS, VEHICLE_STATUSES, VEHICLE_TYPES } from '../lib/constants';
@@ -85,6 +86,9 @@ export default function HomeScreen() {
   const links: [string, string, string][] = [];
   if (user.role === 'driver') links.push(['trips', 'My trips', 'View assignments and submit daily trip sheets']);
   if (user.role === 'driver' || manager) {
+    links.push(['attendance', user.role === 'driver' ? 'Attendance & leave' : 'Attendance reports', 'Review attendance, lateness, and leave requests']);
+  }
+  if (user.role === 'driver' || manager) {
     links.push(['advances', 'Trip advances', 'Request trip funds and review generated receipts']);
   }
   if (user.role === 'transport_user') links.push(['requests', 'Vehicle requests', 'Request transport and track approvals']);
@@ -145,6 +149,7 @@ export default function HomeScreen() {
 
       {error ? <Notice>{error}</Notice> : null}
       {manager && !report && !error ? <Loading label="Loading dashboard..." /> : null}
+      {user.role === 'driver' ? <DriverAttendanceCard /> : null}
       <Heading title="Quick access" subtitle="Jump straight into your most-used tasks." />
       <View style={styles.quickGrid}>
         {links.map(([route, title, description]) => (

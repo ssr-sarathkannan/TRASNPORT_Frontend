@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+  import { useEffect } from 'react';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Pressable, Text, View } from 'react-native';
@@ -48,12 +48,16 @@ function RouteGate() {
     else if (user && pathname === '/login') router.replace(user.mustChangePassword ? '/change-password' : '/');
     else if (user?.mustChangePassword && pathname !== '/change-password') router.replace('/change-password');
     else if (user && (
-      ['/fleet', '/assignments', '/service-history', '/people'].includes(pathname) ||
-      pathname.startsWith('/drivers/') ||
+      ['/fleet'].includes(pathname) ||
+      (pathname === '/service-history' && !user.canApproveTransport) ||
+      (['/assignments', '/people'].includes(pathname) && !user.canApproveTransport) ||
+      (pathname.startsWith('/drivers/') && !user.canApproveTransport) ||
       pathname.startsWith('/vehicles/')
     ) &&
       user.role !== 'admin' && user.role !== 'transport_officer') router.replace('/');
-    else if (user && pathname === '/advances' && user.role !== 'admin' && user.role !== 'transport_officer' && user.role !== 'driver') router.replace('/');
+    else if (user && pathname === '/attendance' &&
+      user.role !== 'admin' && user.role !== 'transport_officer' && user.role !== 'driver') router.replace('/');
+    else if (user && pathname === '/advances' && user.role !== 'admin' && user.role !== 'driver' && !user.canApproveTransport) router.replace('/');
     else if (user && pathname === '/trips' && user.role !== 'driver') router.replace('/');
     else if (user && pathname === '/requests' && user.role !== 'transport_user') router.replace('/');
   }, [initializing, pathname, router, user]);
@@ -103,12 +107,13 @@ function RouteGate() {
         <Stack.Screen name="trip-sheets/[assignmentId]" options={{ title: 'Trip-sheet history' }} />
         <Stack.Screen name="service-history" options={{ title: 'Service history' }} />
         <Stack.Screen name="people" options={{ title: 'People' }} />
+        <Stack.Screen name="attendance" options={{ title: 'Attendance & leave' }} />
         <Stack.Screen name="advances" options={{ title: 'Trip advances' }} />
         <Stack.Screen name="drivers/[id]" options={{ title: 'Driver details' }} />
         <Stack.Screen name="profile" options={{ title: 'My profile' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
       </Stack>
-      {showNavigation && user ? <NavigationBar role={user.role} /> : null}
+      {showNavigation && user ? <NavigationBar role={user.role} canApproveTransport={user.canApproveTransport} /> : null}
     </View>
   );
 }

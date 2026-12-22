@@ -1,14 +1,31 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useNotifications } from '../auth/NotificationProvider';
-import { ActionButton, Card, Heading, Screen, SmallText } from '../components/ui';
+import { ActionButton, Card, Heading, Notice, Screen, SmallText } from '../components/ui';
 import { COLORS } from '../lib/constants';
+import { getErrorMessage } from '../lib/api';
 
 export default function NotificationsScreen() {
   const { notifications, unread, refreshNotifications, markRead, markAllRead } = useNotifications();
+  const [error, setError] = useState('');
 
   const openNotification = async (id: string, route?: string) => {
-    await markRead(id);
+    setError('');
+    try {
+      await markRead(id);
+    } catch (openError) {
+      setError(getErrorMessage(openError));
+      if (
+        typeof openError === 'object' &&
+        openError !== null &&
+        'status' in openError &&
+        openError.status === 404
+      ) {
+        void refreshNotifications();
+      }
+      return;
+    }
     if (!route) return;
     const mobileRoute = route === '/vehicle-assignments'
       ? '/assignments'
@@ -23,6 +40,7 @@ export default function NotificationsScreen() {
   return (
     <Screen refreshing={false} onRefresh={() => void refreshNotifications()}>
       <Heading title="Notifications" subtitle={`${unread} unread update${unread === 1 ? '' : 's'}.`} />
+      {error ? <Notice>{error}</Notice> : null}
       {unread ? <ActionButton title="Mark all as read" secondary onPress={() => void markAllRead()} /> : null}
       {notifications.length === 0 ? <Card><SmallText>No notifications yet.</SmallText></Card> : null}
       {notifications.map((item) => (

@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ActionButton, Card, ChoiceField, DateTimeField, Field, Heading, Loading, Notice, Pagination, Screen, SmallText } from '../components/ui';
 import { DriverCard } from '../components/DriverCard';
 import { FleetIcon } from '../components/VehicleVisuals';
 import api, { getErrorMessage } from '../lib/api';
 import { COLORS, ROLE_OPTIONS } from '../lib/constants';
-import type { Assignment, PageResult, User } from '../lib/types';
+import type { Assignment, PageResult, TodayAttendance, User } from '../lib/types';
 import { isManager } from '../lib/types';
 import { driverAssignmentForDriver, type DriverLookupState } from '../lib/driverPresentation';
 
@@ -19,6 +19,7 @@ type UserForm = {
   idNumber: string;
   password: string;
   role: string;
+  canApproveTransport: boolean;
   licenseNumber: string;
   licenseClass: string;
   licenseExpiry: string;
@@ -39,6 +40,7 @@ const emptyForm = (): UserForm => ({
   idNumber: '',
   password: '',
   role: 'driver',
+  canApproveTransport: false,
   licenseNumber: '',
   licenseClass: 'HPMV',
   licenseExpiry: '',
@@ -86,10 +88,15 @@ export default function PeopleScreen() {
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
   const [formOpen, setFormOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [attendance, setAttendance] = useState<TodayAttendance | null>(null);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [attendanceError, setAttendanceError] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const attendanceFocused = useRef(false);
   const canManage = isManager(user?.role);
+  const canReview = user?.role === 'admin' || user?.canApproveTransport === true;
 
   const loadDriverData = useCallback(async () => {
     setAvailabilityState('loading');
@@ -131,6 +138,32 @@ export default function PeopleScreen() {
     }
     setDriverDataError(errors.join(' '));
   }, []);
+
+  const loadAttendance = useCallback(async () => {
+    if (!attendanceFocused.current || !canManage) return;
+    setAttendanceLoading(true);
+    try {
+      const { data } = await api.get<{ data: TodayAttendance }>('/attendance/today');
+      if (attendanceFocused.current) {
+        setAttendance(data.data);
+        setAttendanceError('');
+      }
+    } catch (loadError: unknown) {
+      if (attendanceFocused.current) setAttendanceError(getErrorMessage(loadError));
+    } finally {
+      if (attendanceFocused.current) setAttendanceLoading(false);
+    }
+  }, [canManage]);
+
+  useFocusEffect(useCallback(() => {
+    attendanceFocused.current = true;
+    void loadAttendance();
+    const interval = setInterval(() => void loadAttendance(), 30_000);
+    return () => {
+      attendanceFocused.current = false;
+      clearInterval(interval);
+    };
+  }, [loadAttendance]));
 
   useEffect(() => {
     const timer = setTimeout(() => setSearchQuery(search.trim()), 300);
@@ -178,10 +211,10 @@ export default function PeopleScreen() {
   }, [canManage, loadDriverData]);
 
   const refresh = useCallback(async () => {
-    await Promise.all([load(), loadDriverData()]);
-  }, [load, loadDriverData]);
+    await Promise.all([load(), ...(canManage ? [loadDriverData(), loadAttendance()] : [])]);
+  }, [canManage, load, loadAttendance, loadDriverData]);
 
-  const update = (key: keyof UserForm, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const update = (key: keyof UserForm, value: string | boolean) => setForm((current) => ({ ...current, [key]: value } as UserForm));
 
   const setFilter = (key: keyof typeof filters, value: string | number) => {
     setFilters((current) => ({ ...current, [key]: value, ...(key === 'page' ? {} : { page: 1 }) }));
@@ -198,6 +231,7 @@ export default function PeopleScreen() {
       phone: target.phone || '',
       idNumber: target.idNumber || '',
       role: target.role,
+      canApproveTransport: target.canApproveTransport === true,
       licenseNumber: profile.licenseNumber || '',
       licenseClass: profile.licenseClass || 'HPMV',
       licenseExpiry: profile.licenseExpiry ? new Date(profile.licenseExpiry).toISOString().slice(0, 10) : '',
@@ -281,6 +315,7 @@ export default function PeopleScreen() {
         phone,
         idNumber: form.idNumber.trim() || undefined,
         role,
+        ...(user?.role === 'admin' && editingUser?._id !== user?._id ? { canApproveTransport: form.canApproveTransport } : {}),
         ...(role === 'driver' ? {
           driverProfile: {
             licenseNumber: form.licenseNumber.trim(),
@@ -301,9 +336,11 @@ export default function PeopleScreen() {
         await api.put(`/users/${editingUser._id}`, payload);
         setNotice(`${form.name.trim()} updated.`);
       } else {
-        await api.post('/users', { ...payload, password: form.password });
+        const { data } = await api.post<{ data: User }>('/users', { ...payload, password: form.password });
         setCredentials({ name: form.name.trim(), email: form.email.trim() || undefined, phone, password: form.password });
-        setNotice('Account created. The user must change the temporary password at first sign-in.');
+        setNotice(data.data.driverApprovalStatus === 'pending'
+          ? 'Driver submitted for Transport Administration approval. The account cannot sign in until approved.'
+          : 'Account created. The user must change the temporary password at first sign-in.');
       }
       closeForm();
       await refresh();
@@ -367,7 +404,17 @@ export default function PeopleScreen() {
     ]);
   };
 
-  if (!canManage) return <Screen><Notice>You do not have permission to manage accounts.</Notice></Screen>;
+  const reviewDriver = async (target: User, decision: 'approved' | 'rejected') => {
+    try {
+      const { data } = await api.patch<{ data: User }>(`/users/${target._id}/approval`, { decision });
+      setNotice(`${data.data.name}: driver change ${decision}.`);
+      await load();
+    } catch (reviewError: unknown) {
+      setError(getErrorMessage(reviewError));
+    }
+  };
+
+  if (!canManage && !canReview) return <Screen><Notice>You do not have permission to view driver approvals.</Notice></Screen>;
 
   return (
     <Screen refreshing={loading} onRefresh={() => void refresh()}>
@@ -375,7 +422,7 @@ export default function PeopleScreen() {
         <View style={styles.pageHeading}>
           <Heading title={user?.role === 'admin' ? 'People' : 'Drivers'} subtitle="Manage driver profiles and accounts." />
         </View>
-        {!formOpen ? (
+        {canManage && !formOpen ? (
           <Pressable
             accessibilityRole="button"
             onPress={() => {
@@ -394,6 +441,65 @@ export default function PeopleScreen() {
       {error ? <Notice>{error}</Notice> : null}
       {notice ? <Notice tone="success">{notice}</Notice> : null}
       {driverDataError ? <Notice>Driver availability data could not be fully verified. {driverDataError}</Notice> : null}
+      {canManage ? <Card>
+        <View style={styles.attendanceHeading}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={styles.sectionTitle}>Today&apos;s driver attendance</Text>
+            <SmallText>
+              {attendance ? `${attendance.date} · ${attendance.timeZone}` : attendanceLoading ? 'Updating attendance...' : 'Attendance is not loaded'}
+            </SmallText>
+          </View>
+          <ActionButton title="Refresh" secondary onPress={() => void loadAttendance()} disabled={attendanceLoading} />
+        </View>
+        {attendanceError ? <Notice>{attendanceError}</Notice> : null}
+        {attendance ? (
+          <>
+            <View style={styles.attendanceCounts}>
+              <View style={styles.attendanceCount}>
+                <Text style={styles.attendanceCountValue}>{attendance.present}</Text>
+                <Text style={styles.attendanceCountLabel}>Present</Text>
+              </View>
+              <View style={styles.attendanceCount}>
+                <Text style={[styles.attendanceCountValue, styles.otherStatus]}>{attendance.late}</Text>
+                <Text style={styles.attendanceCountLabel}>Late</Text>
+              </View>
+              <View style={styles.attendanceCount}>
+                <Text style={[styles.attendanceCountValue, styles.absentText]}>{attendance.absent}</Text>
+                <Text style={styles.attendanceCountLabel}>Absent</Text>
+              </View>
+              <View style={styles.attendanceCount}>
+                <Text style={[styles.attendanceCountValue, styles.otherStatus]}>{attendance.onLeave}</Text>
+                <Text style={styles.attendanceCountLabel}>On leave</Text>
+              </View>
+            </View>
+            {attendance.drivers.map((row) => (
+              <View key={row.driver._id} style={styles.attendanceRow}>
+                <View style={styles.attendanceDriver}>
+                  <Text style={styles.attendanceName}>{row.driver.name}</Text>
+                  <SmallText>{row.driver.phone || row.driver.idNumber || 'No contact recorded'}</SmallText>
+                  {row.status === 'present' ? (
+                    <SmallText>
+                      In {row.clockInAt ? new Date(row.clockInAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '—'}
+                      {row.clockOutAt ? ` · Out ${new Date(row.clockOutAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : ' · Still clocked in'}
+                      {row.isLate ? ` · Late ${row.lateMinutes}m` : ''}
+                      {row.overtimeMinutes ? ` · OT ${row.overtimeMinutes}m` : ''}
+                    </SmallText>
+                  ) : null}
+                </View>
+                <Text style={[
+                  styles.attendanceStatus,
+                  row.status === 'absent' && styles.absentText,
+                  ['on_leave', 'off_day', 'not_due'].includes(row.status) && styles.otherStatus,
+                ]}>
+                  {row.status === 'on_leave' ? 'On leave' : row.status === 'off_day' ? 'Off day' : row.status === 'not_due' ? 'Not due' : row.status === 'present' ? (row.isLate ? 'Late' : 'Present') : 'Absent'}
+                </Text>
+                {row.status === 'on_leave' && row.leaveReason ? <SmallText>{row.leaveReason}</SmallText> : null}
+              </View>
+            ))}
+            {!attendance.drivers.length ? <SmallText>No active drivers to report.</SmallText> : null}
+          </>
+        ) : null}
+      </Card> : null}
       {credentials ? (
         <Card>
           <Text style={{ color: COLORS.ink, fontWeight: '800' }}>Temporary credentials</Text>
@@ -423,7 +529,7 @@ export default function PeopleScreen() {
           setFilters({ role: '', status: '', page: 1 });
         }} /> : null}
       </Card>
-      {formOpen ? (
+      {canManage && formOpen ? (
         <Card>
           <Text style={{ color: COLORS.ink, fontSize: 18, fontWeight: '800' }}>{editingUser ? `Edit ${editingUser.name}` : 'New account'}</Text>
           <Text style={styles.formSection}>ACCOUNT DETAILS</Text>
@@ -434,6 +540,17 @@ export default function PeopleScreen() {
           <Field label="Email (optional)" value={form.email} onChangeText={(v) => update('email', v)} keyboardType="email-address" autoCapitalize="none" />
           <Field label="Phone number" value={form.phone} onChangeText={(v) => update('phone', v)} keyboardType="phone-pad" placeholder="+91 9876543210" required />
           <Field label="Staff / student ID (optional)" value={form.idNumber} onChangeText={(v) => update('idNumber', v)} autoCapitalize="characters" />
+          {user?.role === 'admin' && editingUser?._id !== user?._id ? (
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: form.canApproveTransport }}
+              onPress={() => update('canApproveTransport', !form.canApproveTransport)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}
+            >
+              <Text style={{ color: form.canApproveTransport ? COLORS.green : COLORS.muted, fontWeight: '900' }}>{form.canApproveTransport ? '☑' : '☐'}</Text>
+              <Text style={{ color: COLORS.ink, fontWeight: '700' }}>Transport Administration approval access</Text>
+            </Pressable>
+          ) : null}
           {!editingUser ? (
             <>
               <Field label="Temporary password" value={form.password} onChangeText={(v) => update('password', v)} secureTextEntry required hint="At least 8 characters, including one letter and one number." />
@@ -468,7 +585,7 @@ export default function PeopleScreen() {
       </View>
       <View style={[styles.userGrid, width >= 900 && styles.userGridWide]}>
         {users.map((target) => {
-          const accountActions = target._id === user?._id ? null : (
+          const accountActions = canManage && target._id !== user?._id ? (
             <View style={styles.accountActions}>
               <ActionButton
                 title={target.isActive === false ? 'Activate account' : 'Deactivate account'}
@@ -486,7 +603,7 @@ export default function PeopleScreen() {
               <ActionButton title="Reset password" secondary onPress={() => void reset(target)} />
               {user?.role === 'admin' ? <ActionButton title="Delete account" danger onPress={() => remove(target)} /> : null}
             </View>
-          );
+          ) : null;
           const cardStyle = [styles.userColumn, width >= 900 && styles.userColumnWide];
 
           if (target.role === 'driver') {
@@ -500,7 +617,14 @@ export default function PeopleScreen() {
                   assignmentState={assignmentState}
                   onOpen={() => router.push({ pathname: '/drivers/[id]', params: { id: target._id } })}
                   onEdit={() => startEdit(target)}
+                  canEdit={canManage}
                 >
+                  {canReview && target.driverApprovalStatus === 'pending' ? <>
+                    <SmallText>{target.driverApprovalIsNew ? 'New driver account awaiting approval.' : 'Driver details changed and await approval.'}</SmallText>
+                    {target.pendingDriverChanges && <SmallText>Proposed name: {String(target.pendingDriverChanges.name || target.name)} · Licence: {String((target.pendingDriverChanges.driverProfile as Record<string, unknown> | undefined)?.licenseNumber || target.driverProfile?.licenseNumber || '')}</SmallText>}
+                    <ActionButton title="Approve driver" onPress={() => void reviewDriver(target, 'approved')} />
+                    <ActionButton title="Reject driver change" danger onPress={() => void reviewDriver(target, 'rejected')} />
+                  </> : null}
                   {accountActions}
                 </DriverCard>
               </View>
@@ -512,6 +636,7 @@ export default function PeopleScreen() {
               <Card>
                 <Text style={styles.accountName}>{target.name}</Text>
                 <SmallText>{ROLE_OPTIONS.find(([value]) => value === target.role)?.[1] || target.role} · {target.isActive === false ? 'Inactive' : 'Active'}</SmallText>
+                {target.canApproveTransport ? <SmallText>Transport Administration approver</SmallText> : null}
                 <SmallText>{target.email || target.phone || 'No contact details'}</SmallText>
                 {target.idNumber ? <SmallText>ID: {target.idNumber}</SmallText> : null}
                 <ActionButton title="Edit account" secondary onPress={() => startEdit(target)} />
@@ -553,6 +678,17 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.68 },
   searchHeading: { gap: 3, marginBottom: 2 },
   sectionTitle: { color: COLORS.ink, fontSize: 16, fontWeight: '800' },
+  attendanceHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  attendanceCounts: { flexDirection: 'row', gap: 10 },
+  attendanceCount: { flex: 1, gap: 2, borderRadius: 10, backgroundColor: COLORS.canvas, padding: 12 },
+  attendanceCountValue: { color: COLORS.green, fontSize: 22, fontWeight: '900' },
+  attendanceCountLabel: { color: COLORS.muted, fontSize: 12, fontWeight: '700' },
+  attendanceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line, paddingVertical: 10 },
+  attendanceDriver: { flex: 1, gap: 2 },
+  attendanceName: { color: COLORS.ink, fontSize: 14, fontWeight: '800' },
+  attendanceStatus: { color: COLORS.green, fontSize: 12, fontWeight: '900' },
+  absentText: { color: COLORS.red },
+  otherStatus: { color: COLORS.blue },
   resultsHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   userGrid: { gap: 12 },
   userGridWide: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },

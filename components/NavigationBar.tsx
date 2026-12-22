@@ -15,7 +15,7 @@ type Tab = {
   icon: IconName;
 };
 
-function tabsForRole(role: Role): Tab[] {
+function tabsForRole(role: Role, canApproveTransport = false): Tab[] {
   if (isManager(role)) {
     return [
       { href: '/', label: 'Home', icon: 'home' },
@@ -23,7 +23,7 @@ function tabsForRole(role: Role): Tab[] {
       { href: '/assignments', label: 'Assign', icon: 'assignments' },
       { href: '/service-history', label: 'Service', icon: 'service' },
       { href: '/people', label: role === 'admin' ? 'People' : 'Drivers', icon: 'people' },
-      ...(role === 'admin' || role === 'transport_officer'
+      ...(role === 'admin' || canApproveTransport
         ? [{ href: '/advances' as const, label: 'Advances', icon: 'advance' as const }]
         : []),
     ];
@@ -34,6 +34,11 @@ function tabsForRole(role: Role): Tab[] {
       { href: '/', label: 'Home', icon: 'home' },
       { href: '/trips', label: 'My trips', icon: 'trips' },
       { href: '/advances', label: 'Advances', icon: 'advance' },
+      ...(canApproveTransport ? [
+        { href: '/assignments' as const, label: 'Assign', icon: 'assignments' as const },
+        { href: '/service-history' as const, label: 'Service', icon: 'service' as const },
+        { href: '/people' as const, label: 'Drivers', icon: 'people' as const },
+      ] : []),
       { href: '/profile', label: 'Profile', icon: 'profile' },
     ];
   }
@@ -42,6 +47,23 @@ function tabsForRole(role: Role): Tab[] {
     return [
       { href: '/', label: 'Home', icon: 'home' },
       { href: '/requests', label: 'Requests', icon: 'requests' },
+      ...(canApproveTransport ? [
+        { href: '/assignments' as const, label: 'Assign', icon: 'assignments' as const },
+        { href: '/service-history' as const, label: 'Service', icon: 'service' as const },
+        { href: '/people' as const, label: 'Drivers', icon: 'people' as const },
+        { href: '/advances' as const, label: 'Advances', icon: 'advance' as const },
+      ] : []),
+      { href: '/profile', label: 'Profile', icon: 'profile' },
+    ];
+  }
+
+  if (role !== 'admin' && role !== 'transport_officer' && role !== 'driver' && canApproveTransport) {
+    return [
+      { href: '/', label: 'Home', icon: 'home' },
+      { href: '/assignments', label: 'Assignments', icon: 'assignments' },
+      { href: '/service-history', label: 'Service', icon: 'service' },
+      { href: '/people', label: 'Drivers', icon: 'people' },
+      { href: '/advances', label: 'Advances', icon: 'advance' },
       { href: '/profile', label: 'Profile', icon: 'profile' },
     ];
   }
@@ -142,10 +164,10 @@ export function HeaderProfileButton() {
   );
 }
 
-export function NavigationBar({ role }: { role: Role }) {
+export function NavigationBar({ role, canApproveTransport = false }: { role: Role; canApproveTransport?: boolean }) {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const tabs = tabsForRole(role);
+  const tabs = tabsForRole(role, canApproveTransport);
 
   return (
     <View

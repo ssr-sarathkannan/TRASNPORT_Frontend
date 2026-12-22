@@ -34,9 +34,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   const markRead = useCallback(async (id: string) => {
-    await api.patch(`/notifications/${id}/read`);
-    setNotifications((current) => current.map((item) => item._id === id ? { ...item, readAt: new Date().toISOString() } : item));
-    setUnread((current) => Math.max(current - 1, 0));
+    const { data } = await api.patch<{ data: AppNotification; alreadyRead: boolean }>(`/notifications/${id}/read`);
+    setNotifications((current) => current.map((item) => item._id === id
+      ? { ...item, readAt: data.data.readAt || new Date().toISOString() }
+      : item));
+    if (!data.alreadyRead) setUnread((current) => Math.max(current - 1, 0));
   }, []);
 
   const markAllRead = useCallback(async () => {

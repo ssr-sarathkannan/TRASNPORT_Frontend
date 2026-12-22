@@ -5,20 +5,13 @@ import { Platform } from 'react-native';
 import * as SQLite from 'expo-sqlite';
 import api from './api';
 import { isRetryableQueueError } from './offlineQueuePolicy';
+import type { OfflineOperation, OfflineQueueCounts } from './offlineQueueTypes';
 
 const DATABASE_NAME = 'transport-offline.db';
 const ENCRYPTION_KEY_NAME = 'transport-offline-db-key';
 const databasePromise: { current: Promise<SQLite.SQLiteDatabase> | null } = { current: null };
 
-export type OfflineOperation = {
-  method: 'post' | 'patch';
-  path: string;
-  payload: Record<string, string | number | boolean | undefined>;
-  file?: { uri: string; name: string; mimeType: string };
-  idempotencyKey?: string;
-};
-
-export type OfflineQueueCounts = { pending: number; failed: number; lastError?: string };
+export type { OfflineOperation, OfflineQueueCounts } from './offlineQueueTypes';
 
 type QueueEntry = {
   id: string;

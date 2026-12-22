@@ -25,6 +25,7 @@ export function DriverCard({
   assignmentState,
   onOpen,
   onEdit,
+  canEdit = true,
   children,
 }: {
   driver: User;
@@ -34,6 +35,7 @@ export function DriverCard({
   assignmentState: DriverLookupState;
   onOpen: () => void;
   onEdit: () => void;
+  canEdit?: boolean;
   children?: ReactNode;
 }) {
   const profile = driver.driverProfile;
@@ -95,7 +97,7 @@ export function DriverCard({
       </Pressable>
 
       <View style={styles.actions}>
-        <Pressable
+        {canEdit ? <Pressable
           accessibilityRole="button"
           onPress={onOpen}
           android_ripple={{ color: 'rgba(36, 86, 166, 0.12)' }}
@@ -103,7 +105,7 @@ export function DriverCard({
         >
           <FleetIcon name="driver" color={COLORS.blue} size={16} />
           <Text style={styles.viewText}>View profile</Text>
-        </Pressable>
+        </Pressable> : null}
         <Pressable
           accessibilityRole="button"
           onPress={onEdit}
